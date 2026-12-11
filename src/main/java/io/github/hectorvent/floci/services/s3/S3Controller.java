@@ -4510,8 +4510,7 @@ public class S3Controller {
         String resource = S3PublicAccessEvaluator.objectArn(
                 s3Service.bucketPartition(source.bucket()), source.bucket(), source.objectKey());
         S3Service.SignedPrincipalResourcePolicyEvaluation resourcePolicyEvaluation =
-                s3Service.signedPrincipalResourcePolicyDecision(
-                        source.bucket(), action, resource, authorization);
+                iamResourcePolicyDecision(source.bucket(), action, resource, httpHeaders, uriInfo);
         iamEnforcementFilter.authorizeAdditionalResource(iamCredential(httpHeaders, uriInfo), action, resource,
                 resourcePolicyEvaluation.decision(), resourcePolicyEvaluation.resourceOwnerAccountId());
         s3Service.authorizeGetObject(
@@ -4554,11 +4553,21 @@ public class S3Controller {
             String resource = S3PublicAccessEvaluator.objectArn(
                     s3Service.bucketPartition(destBucket), destBucket, destKey);
             S3Service.SignedPrincipalResourcePolicyEvaluation resourcePolicyEvaluation =
-                    s3Service.signedPrincipalResourcePolicyDecision(destBucket, action, resource, authorization);
+                    iamResourcePolicyDecision(destBucket, action, resource, httpHeaders, uriInfo);
             iamEnforcementFilter.authorizeAdditionalResource(credential, action, resource,
                     resourcePolicyEvaluation.decision(), resourcePolicyEvaluation.resourceOwnerAccountId());
         }
         s3Service.authorizeObjectCreationSetting(destBucket, destKey, action, authorization, null);
+    }
+
+    /**
+     * The bucket policy's answer for the request's own credential. Not the handler's {@code authorization},
+     * which reads as unsigned while {@code floci.services.s3.enforce-auth} is off and would skip the policy.
+     */
+    private S3Service.SignedPrincipalResourcePolicyEvaluation iamResourcePolicyDecision(
+            String bucket, String action, String resource, HttpHeaders httpHeaders, UriInfo uriInfo) {
+        return s3Service.signedPrincipalResourcePolicyDecision(
+                bucket, action, resource, S3RequestAuthorizationParser.parse(httpHeaders, uriInfo));
     }
 
     /**

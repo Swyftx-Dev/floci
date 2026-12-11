@@ -390,6 +390,19 @@ class S3ObjectOperationsIamEnforcementIntegrationTest {
     }
 
     @Test
+    void aCopyIsCheckedAgainstTheBucketPolicyWithoutS3AuthEnforcement() {
+        Fixture f = new Fixture("copy-bucket-policy", false);
+        f.seed("a/source");
+        f.policy(f.allow("s3:GetObject", "s3:PutObject", "s3:PutObjectTagging"));
+
+        f.bucketPolicy("s3:GetObject");
+        denied(f.copyOf("a/source").when().put(f.path("a/copy")).then(), "s3:GetObject");
+
+        f.bucketPolicy("s3:PutObjectTagging");
+        denied(f.copyOf("a/source").when().put(f.path("a/copy")).then(), "s3:PutObjectTagging");
+    }
+
+    @Test
     void aCopyFromAMissingSourceIsReportedMissing() {
         // A source that is not there has no tags to check, and the copy answers for it.
         Fixture f = new Fixture("copy-missing", false);
@@ -722,6 +735,12 @@ class S3ObjectOperationsIamEnforcementIntegrationTest {
                     .formParam("PolicyName", "p")
                     .formParam("PolicyDocument", "{\"Version\":\"2012-10-17\",\"Statement\":[" + statement + "]}")
                     .header("Authorization", auth(ADMIN, "iam")).when().post("/").then().statusCode(200);
+        }
+
+        void bucketPolicy(String deniedAction) {
+            admin().queryParam("policy", "").body("{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Deny\","
+                    + "\"Principal\":\"*\",\"Action\":\"" + deniedAction + "\",\"Resource\":\"arn:aws:s3:::"
+                    + bucket + "/*\"}]}").when().put("/" + bucket).then().statusCode(200);
         }
 
         void seed(String key) {
